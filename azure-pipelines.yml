@@ -1,0 +1,63 @@
+trigger: none
+
+pool: 
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - group: us-env-peerjs-variables
+  # Dynamically set variable group based on source branch
+  # - ${{ if eq(variables['Build.SourceBranchName'], 'refs/heads/development') }}:
+  #     - group: demo-peerjs-variables
+  # - ${{ if eq(variables['Build.SourceBranchName'], 'refs/heads/app-env') }}:
+  #     - group: app-peerjs-variables
+  # - ${{ if eq(variables['Build.SourceBranchName'], 'refs/heads/us-env') }}:
+  #     - group: us-peerjs-variables
+  # - ${{ if eq(variables['Build.SourceBranchName'], 'refs/heads/therpt') }}:
+  #     - group: therpt-peerjs-variables
+
+resources:
+  repositories:
+    - repository: Pipelines
+      type: git
+      name: Hohermarkt/Pipelines  
+      ref: refs/heads/main  
+
+stages:
+- stage: BuildStage
+  jobs:
+  - job:
+    displayName: Build frontend image
+    workspace:
+        clean: all
+    steps:
+    - script: |
+        echo "NODE_ENV=${NODE_ENV}" >> .env
+        echo "REABILITY_URL=${REABILITY_URL}" >> .env
+        echo "NODE_TLS_REJECT_UNAUTHORIZED=${NODE_TLS_REJECT_UNAUTHORIZED}" >> .env
+        echo "SECRET_KEY=${SESSION_SECRET_KEY}" >> .env
+
+        cat .env
+    - template: /pipelines/CI/ci.yaml@Pipelines
+
+- stage: DeployStage
+  jobs:
+  - job:
+    displayName: Deploy frontend image
+    workspace:
+        clean: all
+    steps:
+    - script: |
+        if [ "$(Build.SourceBranchName)" == "development" ]; then
+          echo "##vso[task.setvariable variable=WebAppName]demo-signaling"
+        elif [ "$(Build.SourceBranchName)" == "us-env" ]; then
+          echo "##vso[task.setvariable variable=WebAppName]us-signaling"
+        elif [ "$(Build.SourceBranchName)" == "app-env" ]; then
+          echo "##vso[task.setvariable variable=WebAppName]app-signaling"
+        elif [ "$(Build.SourceBranchName)" == "therpt" ]; then
+          echo "##vso[task.setvariable variable=WebAppName]rtp-backend"
+        fi
+      displayName: 'Set WebAppName Variable'
+    - template: /pipelines/CD/cd.yaml@Pipelines
+      parameters:
+        WebAppName: $(WebAppName)
+        DockerNamespaceName: 'acrreability.azurecr.io'
